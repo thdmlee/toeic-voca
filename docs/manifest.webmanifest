@@ -1,0 +1,1 @@
+{"name": "토익 단어 카드", "short_name": "토익 단어", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#ffd234", "theme_color": "#ffd234", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
