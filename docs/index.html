@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <title>토익 단어 카드</title>
+<script>window.CLIPS={"cache": "toeic-audio-34861f83f5", "files": ["audio/e01.bin", "audio/e02.bin", "audio/e03.bin", "audio/e04.bin", "audio/e05.bin", "audio/e06.bin", "audio/e07.bin", "audio/e08.bin", "audio/e09.bin", "audio/e10.bin", "audio/e11.bin", "audio/e12.bin", "audio/e13.bin", "audio/e14.bin", "audio/e15.bin", "audio/e16.bin", "audio/e17.bin", "audio/e18.bin", "audio/e19.bin", "audio/e20.bin", "audio/e21.bin", "audio/e22.bin", "audio/e23.bin", "audio/e24.bin", "audio/e25.bin", "audio/e26.bin", "audio/e27.bin", "audio/e28.bin", "audio/e29.bin", "audio/e30.bin", "audio/w01.bin", "audio/w02.bin", "audio/w03.bin", "audio/w04.bin", "audio/w05.bin", "audio/w06.bin", "audio/w07.bin", "audio/w08.bin", "audio/w09.bin", "audio/w10.bin", "audio/w11.bin", "audio/w12.bin", "audio/w13.bin", "audio/w14.bin", "audio/w15.bin", "audio/w16.bin", "audio/w17.bin", "audio/w18.bin", "audio/w19.bin", "audio/w20.bin", "audio/w21.bin", "audio/w22.bin", "audio/w23.bin", "audio/w24.bin", "audio/w25.bin", "audio/w26.bin", "audio/w27.bin", "audio/w28.bin", "audio/w29.bin", "audio/w30.bin"]}</script>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="토익 단어"><meta name="theme-color" content="#ffd234">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -159,14 +160,35 @@ async function connect(){
   },()=>note('계정 기록을 불러오지 못했어요. 이 기기의 기록으로 계속합니다.'));
 }
 
-/* 발음: 브라우저 영어 음성 → 없으면 Claude 음성 */
+/* 발음: 녹음 파일(docs 버전만) → 브라우저 영어 음성 → 없으면 Claude 음성 */
 let tts=null,voice=null; const syn=window.speechSynthesis;
 const voices=()=>{const v=(syn?.getVoices()||[]).filter(x=>/^en/i.test(x.lang)),us=v.filter(x=>/en.US/i.test(x.lang));
   voice=us.find(x=>/samantha|google|natural|aria|jenny/i.test(x.name))||us[0]||v[0]||null};
 voices(); syn?.addEventListener?.('voiceschanged',voices);
 async function backup(t){try{if(!tts)throw 0;await tts.speak(t,{language:'en',rate:.9});note('')}
   catch(e){if(!e||!/stop|replac|cancel|abort|interrupt/i.test(e.code||''))note('이 기기에서 소리를 재생하지 못했어요. 다른 브라우저에서 열어 보세요.')}}
-function say(t){
+// 아이폰은 speechSynthesis가 다른 앱의 음악을 멈춘다. 녹음 파일을 Web Audio로 틀면 음악과 같이 나온다
+let actx=null,clip=null,seq=0; const packs={};
+const pack=k=>packs[k]??=fetch('audio/'+k+'.bin').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>{
+  const n=new DataView(b).getUint32(0,true); return{b,at:4+n,ix:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)))}
+}).catch(e=>{delete packs[k];throw e});
+async function play(t){
+  const my=++seq, x=byW[t]||WORDS.find(x=>plain(x)===t);
+  try{clip?.stop()}catch{} clip=null;
+  try{if(navigator.audioSession)navigator.audioSession.type='transient'}catch{}
+  try{
+    actx??=new AudioContext(); const c=actx, on=c.state==='running'?null:c.resume(); // 탭한 순간에 바로 켜야 한다
+    const f=await pack((byW[t]?'w':'e')+String(x.day).padStart(2,'0')), [o,n]=f.ix[t];
+    const buf=await c.decodeAudioData(f.b.slice(f.at+o,f.at+o+n));
+    if(on)await Promise.race([on,new Promise((_,no)=>setTimeout(no,1500))]);
+    if(my!==seq)return;
+    clip=c.createBufferSource(); clip.buffer=buf; clip.connect(c.destination); clip.start(); note('');
+  }catch{if(my===seq)speak(t)}
+}
+// 화면을 나갔다 오면 오디오가 먹통이 될 수 있어 새로 만든다
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&actx){seq++;actx.close().catch(()=>{});actx=clip=null}});
+const say=t=>window.CLIPS?play(t):speak(t);
+function speak(t){
   if(!voice)voices();
   if(!syn||(!voice&&tts))return backup(t);
   syn.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; if(voice)u.voice=voice; u.rate=.9;
@@ -289,5 +311,8 @@ connect().catch(()=>note('계정 기록에 연결하지 못했어요. 이 기기
 }
 </script><p id="off" role="status" style="text-align:center;font-size:14px;margin:0;padding:0 16px 24px"></p>
 <script>
-if('serviceWorker'in navigator){navigator.storage?.persist?.();navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{document.getElementById('off').textContent='오프라인 준비 완료'}).catch(()=>{document.getElementById('off').textContent='오프라인 저장에 실패했어요. 인터넷에 연결하고 다시 열어 주세요.'})}
+if('serviceWorker'in navigator){navigator.storage?.persist?.();navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(async()=>{
+  const off=document.getElementById('off'),c=await caches.open(CLIPS.cache),have=new Set((await c.keys()).map(r=>r.url)),need=CLIPS.files.filter(f=>!have.has(new URL(f,location).href));
+  for(const[i,f]of need.entries()){off.textContent=`발음 파일 저장 중 ${i+1}/${need.length}`;await c.add(f)}
+  off.textContent='오프라인 준비 완료'}).catch(()=>{document.getElementById('off').textContent='오프라인 저장에 실패했어요. 인터넷에 연결하고 다시 열어 주세요.'})}
 </script></body></html>

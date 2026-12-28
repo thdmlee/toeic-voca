@@ -159,14 +159,35 @@ async function connect(){
   },()=>note('계정 기록을 불러오지 못했어요. 이 기기의 기록으로 계속합니다.'));
 }
 
-/* 발음: 브라우저 영어 음성 → 없으면 Claude 음성 */
+/* 발음: 녹음 파일(docs 버전만) → 브라우저 영어 음성 → 없으면 Claude 음성 */
 let tts=null,voice=null; const syn=window.speechSynthesis;
 const voices=()=>{const v=(syn?.getVoices()||[]).filter(x=>/^en/i.test(x.lang)),us=v.filter(x=>/en.US/i.test(x.lang));
   voice=us.find(x=>/samantha|google|natural|aria|jenny/i.test(x.name))||us[0]||v[0]||null};
 voices(); syn?.addEventListener?.('voiceschanged',voices);
 async function backup(t){try{if(!tts)throw 0;await tts.speak(t,{language:'en',rate:.9});note('')}
   catch(e){if(!e||!/stop|replac|cancel|abort|interrupt/i.test(e.code||''))note('이 기기에서 소리를 재생하지 못했어요. 다른 브라우저에서 열어 보세요.')}}
-function say(t){
+// 아이폰은 speechSynthesis가 다른 앱의 음악을 멈춘다. 녹음 파일을 Web Audio로 틀면 음악과 같이 나온다
+let actx=null,clip=null,seq=0; const packs={};
+const pack=k=>packs[k]??=fetch('audio/'+k+'.bin').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>{
+  const n=new DataView(b).getUint32(0,true); return{b,at:4+n,ix:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)))}
+}).catch(e=>{delete packs[k];throw e});
+async function play(t){
+  const my=++seq, x=byW[t]||WORDS.find(x=>plain(x)===t);
+  try{clip?.stop()}catch{} clip=null;
+  try{if(navigator.audioSession)navigator.audioSession.type='transient'}catch{}
+  try{
+    actx??=new AudioContext(); const c=actx, on=c.state==='running'?null:c.resume(); // 탭한 순간에 바로 켜야 한다
+    const f=await pack((byW[t]?'w':'e')+String(x.day).padStart(2,'0')), [o,n]=f.ix[t];
+    const buf=await c.decodeAudioData(f.b.slice(f.at+o,f.at+o+n));
+    if(on)await Promise.race([on,new Promise((_,no)=>setTimeout(no,1500))]);
+    if(my!==seq)return;
+    clip=c.createBufferSource(); clip.buffer=buf; clip.connect(c.destination); clip.start(); note('');
+  }catch{if(my===seq)speak(t)}
+}
+// 화면을 나갔다 오면 오디오가 먹통이 될 수 있어 새로 만든다
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&actx){seq++;actx.close().catch(()=>{});actx=clip=null}});
+const say=t=>window.CLIPS?play(t):speak(t);
+function speak(t){
   if(!voice)voices();
   if(!syn||(!voice&&tts))return backup(t);
   syn.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; if(voice)u.voice=voice; u.rate=.9;
